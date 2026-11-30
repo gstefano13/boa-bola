@@ -1316,6 +1316,7 @@ const rodadaAberta = () => [...cart().rodadas].reverse().find(r => r.status === 
 // depois disso só reabre quando o presidente encerra a rodada
 const mercadoFechaEm = () => {
   const r = rodadaAberta(); if (!r) return null;
+  if (r.mercado_estendido_ate) return new Date(r.mercado_estendido_ate); // exceção pontual definida pelo dev
   const f = new Date(r.fecha_em), j = app.jogo ? new Date(new Date(app.jogo.inicio) - 36e5) : null;
   return j && j < f ? j : f;
 };
