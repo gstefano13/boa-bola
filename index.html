@@ -422,6 +422,21 @@ button.pill{font:inherit;font-size:12.5px;font-weight:500;border:0;cursor:pointe
 .sheet{background:var(--card);border-radius:20px;padding:22px;width:100%;max-width:460px;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px - env(safe-area-inset-bottom));overflow:auto;box-shadow:0 20px 50px -20px rgba(0,0,0,.45);animation:sobe .25s ease both}
 .sheet .x{float:right;width:32px;height:32px;border-radius:50%;background:var(--soft);font-size:18px;line-height:1;color:var(--ink-2)}
 .sheet .dois{margin-top:16px}
+/* destaque da rodada (Cartola) */
+.destaque{background:var(--ink);color:#fff;position:relative;overflow:hidden}
+.destaque::after{content:"";position:absolute;right:-80px;top:-80px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(181,242,61,.28),transparent 70%);pointer-events:none}
+.destaque .eyebrow{color:var(--lime)}
+.destaque .quem{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-top:8px;flex-wrap:wrap}
+.destaque .quem b{display:block;font-size:28px;font-weight:700;letter-spacing:-.035em;line-height:1.05}
+.destaque .quem span{display:block;font-size:13px;color:#BDBDBD;margin-top:4px}
+.destaque .pontos{text-align:right}
+.destaque .pontos b{font-family:'Geist Mono',ui-monospace,monospace;font-size:40px;font-weight:500;color:var(--lime);letter-spacing:-.04em;line-height:1}
+.destaque .scouts{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.destaque .scouts span{background:#1F1F1F;border-radius:999px;padding:6px 12px;font-size:13px;color:#E6E6E6}
+.destaque .scouts span b{color:#fff;font-weight:600}
+.destaque .btn{background:var(--lime);color:var(--ink);margin-top:16px}
+.carta-img{display:block;width:100%;max-width:300px;margin:8px auto 0;border-radius:16px;aspect-ratio:9/16;background:#0E0E0E;box-shadow:0 12px 30px -12px rgba(0,0,0,.5)}
+.carta-dica{font-size:12.5px;color:var(--ink-2);text-align:center;margin-top:10px;line-height:1.45}
 .sheet .list{margin-top:8px}
 @media(min-width:700px){.modal{align-items:center}}
 .guia-ico{width:52px;height:52px;border-radius:14px;background:var(--lime);display:grid;place-items:center;margin-bottom:14px}
@@ -1404,6 +1419,190 @@ const subnavCartola = ativo => `<nav class="subnav span2 fade">${[["cartola", ca
   .map(([k, v]) => `<a href="#${k}" class="${k === ativo ? "on" : ""}">${v}</a>`).join("")}</nav>`;
 
 /* ---------- Visão geral do organizador (dev, sem time próprio) ---------- */
+/* ---------- Cartola · destaque da rodada (carta pro Stories) ---------- */
+const POS_CARTA = { ZAG: "Zagueiro", MEI: "Meia", ATA: "Atacante" };
+// rótulo curto de cada scout na carta: [singular, plural]
+const ROTULO_SCOUT = { G: ["Gol", "Gols"], A: ["Assistência", "Assistências"], SG: ["Jogo sem sofrer gol", "Jogos sem sofrer gol"], V: ["Vitória", "Vitórias"],
+  DS: ["Desarme", "Desarmes"], FT: ["Bola na trave", "Bolas na trave"], FD: ["Finalização defendida", "Finalizações defendidas"],
+  FF: ["Finalização pra fora", "Finalizações pra fora"], FS: ["Falta sofrida", "Faltas sofridas"] };
+function destaqueRodada(){
+  const r = ultimaEncerrada(); if (!r) return null;
+  const top = cart().resultados.filter(x => x.rodada_id === r.id && x.jogou).sort((a, b) => Number(b.pontos) - Number(a.pontos))[0];
+  if (!top || Number(top.pontos) <= 0) return null;
+  const m = membroDe(top.atleta_id), custom = (app.pelada && app.pelada.cartola_pontos) || {};
+  const valor = c => { const g = cart().regras.find(x => x.codigo === c); return g ? Number(custom[c] ?? g.pontos) : 0; };
+  const scouts = cart().scouts.filter(s => s.rodada_id === r.id && s.atleta_id === top.atleta_id && s.qtd > 0 && valor(s.codigo) > 0)
+    .map(s => ({ codigo: s.codigo, qtd: s.qtd, contribui: s.qtd * valor(s.codigo),
+      rotulo: (ROTULO_SCOUT[s.codigo] || [null, null])[s.qtd === 1 ? 0 : 1] || (cart().regras.find(x => x.codigo === s.codigo) || {}).nome || s.codigo }))
+    .sort((a, b) => b.contribui - a.contribui);
+  return { rodada: r, id: top.atleta_id, apelido: nomeDe(top.atleta_id), nome: m ? m.jogadores.nome : "", posicao: m ? m.posicao : null,
+    pontos: Number(top.pontos), precoAntes: Number(top.preco_antes), precoDepois: Number(top.preco_depois), scouts };
+}
+function cardDestaque(){
+  const d = destaqueRodada(); if (!d) return "";
+  const sub = [d.nome && d.nome !== d.apelido ? d.nome : "", POS_CARTA[d.posicao] || ""].filter(Boolean).join(" · ");
+  return `
+    <section class="card fade destaque" style="animation-delay:.03s">
+      <div class="eyebrow">Destaque da rodada ${d.rodada.numero}</div>
+      <div class="quem">
+        <div><b>${esc(d.apelido)}</b><span>${esc(sub)}</span></div>
+        <div class="pontos"><b>${pts(d.pontos)}</b><span>pontos</span></div>
+      </div>
+      <div class="scouts">${d.scouts.slice(0, 4).map(s => `<span><b>${s.qtd}</b> ${esc(s.rotulo.toLowerCase())}</span>`).join("")}</div>
+      <button class="btn block" data-act="verDestaque">Ver carta e compartilhar</button>
+    </section>`;
+}
+
+// desenha a carta 1080×1920 (Stories) no estilo carta de jogador colecionável.
+// Conteúdo entre y=250 e y=1580: fora das áreas que o Instagram cobre no Stories.
+const SIGLA_SCOUT = { G: "GOL", A: "AST", SG: "SG", V: "VIT", DS: "DES", FT: "TRV", FD: "FD", FF: "FF", FS: "FS" };
+async function cartaDestaque(d){
+  try { await Promise.all(["700 160px 'Plus Jakarta Sans'", "600 40px 'Plus Jakarta Sans'", "500 40px 'Plus Jakarta Sans'"].map(f => document.fonts.load(f))); } catch {}
+  const W = 1080, H = 1920, cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  const c = cv.getContext("2d"), SANS = "'Plus Jakarta Sans', system-ui, sans-serif";
+  if (!c.roundRect) c.roundRect = (x, y, w, h) => c.rect(x, y, w, h);   // iOS antigo: cantos retos
+  const LIME = "#B5F23D", INK = "#0E0E0E";
+  const texto = (t, x, y, fonte, cor, alinhar = "left") => { c.font = fonte; c.fillStyle = cor; c.textAlign = alinhar; c.textBaseline = "alphabetic"; c.fillText(t, x, y); };
+  const caber = (t, peso, tam, max) => { let n = tam; do { c.font = `${peso} ${n}px ${SANS}`; n -= 4; } while (c.measureText(t).width > max && n > 36); return c.font; };
+
+  // ---------- fundo: escuro, luz forte atrás da carta, raios e faíscas ----------
+  c.fillStyle = INK; c.fillRect(0, 0, W, H);
+  const luz = c.createRadialGradient(W / 2, 1000, 40, W / 2, 1000, 760);
+  luz.addColorStop(0, "rgba(181,242,61,.55)"); luz.addColorStop(.45, "rgba(181,242,61,.16)"); luz.addColorStop(1, "rgba(181,242,61,0)");
+  c.fillStyle = luz; c.fillRect(0, 0, W, H);
+  c.save(); c.translate(W / 2, 1000);
+  for (let i = 0; i < 18; i++) {   // raios saindo de trás da carta
+    c.rotate(Math.PI / 9);
+    const g = c.createLinearGradient(0, 0, 0, -1100);
+    g.addColorStop(0, "rgba(181,242,61,.14)"); g.addColorStop(1, "rgba(181,242,61,0)");
+    c.fillStyle = g; c.beginPath(); c.moveTo(-26, 0); c.lineTo(26, 0); c.lineTo(90, -1100); c.lineTo(-90, -1100); c.closePath(); c.fill();
+  }
+  c.restore();
+  let semente = d.pontos * 97 + d.rodada.numero;   // faíscas sempre no mesmo lugar pra mesma carta
+  const rnd = () => (semente = (semente * 9301 + 49297) % 233280) / 233280;
+  for (let i = 0; i < 46; i++) {
+    const x = rnd() * W, y = 300 + rnd() * 1300, r = 2 + rnd() * 5;
+    c.fillStyle = `rgba(${rnd() > .5 ? "181,242,61" : "255,255,255"},${.25 + rnd() * .5})`;
+    c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+  }
+
+  // ---------- topo: marca e título ----------
+  c.fillStyle = LIME; c.beginPath(); c.arc(W / 2 - 92, 272, 24, 0, Math.PI * 2); c.fill();
+  texto("a", W / 2 - 92, 284, `700 34px ${SANS}`, INK, "center");
+  texto("anotou", W / 2 - 58, 286, `700 38px ${SANS}`, "#FFFFFF");
+  c.save(); c.shadowColor = "rgba(181,242,61,.55)"; c.shadowBlur = 40;
+  texto("DESTAQUE", W / 2, 432, `700 132px ${SANS}`, LIME, "center"); c.restore();
+  const sub = `DA RODADA ${d.rodada.numero}${app.pelada ? " · " + app.pelada.nome.toUpperCase() : ""}`;
+  c.font = caber(sub, 600, 40, W - 192); c.fillStyle = "#FFFFFF"; c.textAlign = "center"; c.fillText(sub, W / 2, 496);
+
+  // ---------- a carta (escudo) ----------
+  const cw = 720, ch = 960, x0 = (W - cw) / 2, y0 = 556, x1 = x0 + cw, y1 = y0 + ch, R = 56, BICO = 150;
+  const escudo = (ins = 0) => {
+    c.beginPath();
+    c.moveTo(x0 + ins + R, y0 + ins);
+    c.lineTo(x1 - ins - R, y0 + ins); c.quadraticCurveTo(x1 - ins, y0 + ins, x1 - ins, y0 + ins + R);
+    c.lineTo(x1 - ins, y1 - BICO - ins * .4);
+    c.quadraticCurveTo(x1 - ins, y1 - BICO * .55, W / 2 + 40, y1 - ins * 1.2 - 14);
+    c.quadraticCurveTo(W / 2, y1 - ins * 1.2, W / 2 - 40, y1 - ins * 1.2 - 14);
+    c.quadraticCurveTo(x0 + ins, y1 - BICO * .55, x0 + ins, y1 - BICO - ins * .4);
+    c.lineTo(x0 + ins, y0 + ins + R); c.quadraticCurveTo(x0 + ins, y0 + ins, x0 + ins + R, y0 + ins);
+    c.closePath();
+  };
+  c.save(); c.shadowColor = "rgba(0,0,0,.6)"; c.shadowBlur = 60; c.shadowOffsetY = 24;
+  const metal = c.createLinearGradient(x0, y0, x1, y1);
+  metal.addColorStop(0, "#F4FFC4"); metal.addColorStop(.35, "#C9F75E"); metal.addColorStop(.6, LIME); metal.addColorStop(1, "#86BD2A");
+  escudo(); c.fillStyle = metal; c.fill(); c.restore();
+  c.save(); escudo(); c.clip();
+  // brilho diagonal e textura de linhas finas
+  const brilho = c.createLinearGradient(x0, y0 + 120, x0 + 420, y0 - 120);
+  brilho.addColorStop(0, "rgba(255,255,255,0)"); brilho.addColorStop(.5, "rgba(255,255,255,.55)"); brilho.addColorStop(1, "rgba(255,255,255,0)");
+  c.fillStyle = brilho; c.beginPath(); c.moveTo(x0 - 100, y0 + 520); c.lineTo(x0 + 560, y0 - 140); c.lineTo(x0 + 700, y0 - 140); c.lineTo(x0 + 40, y0 + 520); c.fill();
+  c.strokeStyle = "rgba(14,14,14,.05)"; c.lineWidth = 2;
+  for (let i = -ch; i < cw; i += 22) { c.beginPath(); c.moveTo(x0 + i, y1); c.lineTo(x0 + i + ch, y0); c.stroke(); }
+  // silhueta do jogador
+  c.fillStyle = "rgba(14,14,14,.16)";
+  c.beginPath(); c.arc(x0 + 470, y0 + 190, 92, 0, Math.PI * 2); c.fill();
+  c.beginPath(); c.ellipse(x0 + 470, y0 + 470, 210, 190, 0, Math.PI, 0); c.fill();
+  c.restore();
+  // bordas: fina escura por dentro, clara por fora
+  escudo(18); c.strokeStyle = "rgba(14,14,14,.35)"; c.lineWidth = 4; c.stroke();
+  escudo(); c.strokeStyle = "rgba(255,255,255,.6)"; c.lineWidth = 3; c.stroke();
+
+  // nota (pontos) e posição, canto de cima
+  const nota = Number.isInteger(d.pontos) ? String(d.pontos) : pts(d.pontos);
+  c.font = caber(nota, 700, 170, 250); c.fillStyle = INK; c.textAlign = "center"; c.fillText(nota, x0 + 160, y0 + 200);
+  texto("PONTOS", x0 + 160, y0 + 246, `700 28px ${SANS}`, "rgba(14,14,14,.75)", "center");
+  c.fillStyle = INK; c.fillRect(x0 + 120, y0 + 272, 80, 4);
+  texto(d.posicao || "", x0 + 160, y0 + 340, `700 56px ${SANS}`, INK, "center");
+  // faixa do nome
+  c.fillStyle = INK; c.fillRect(x0 + 18, y0 + 452, cw - 36, 132);
+  c.font = caber(d.apelido.toUpperCase(), 700, 96, cw - 120); c.fillStyle = LIME; c.textAlign = "center"; c.fillText(d.apelido.toUpperCase(), W / 2, y0 + 552);
+  // atributos: até 4 scouts + valorização, em 2 colunas
+  const dif = d.precoDepois - d.precoAntes;
+  const attrs = d.scouts.slice(0, 4).map(s => [String(s.qtd), SIGLA_SCOUT[s.codigo] || s.codigo]);
+  if (dif) attrs.push([`${dif > 0 ? "+" : "−"}${cs(Math.abs(dif)).replace(",00", "")}`, "C$"]);
+  const valX = [W / 2 - 150, W / 2 + 130], linY = [y0 + 680, y0 + 770, y0 + 860];
+  attrs.slice(0, 6).forEach(([v, s], i) => {
+    const x = valX[i % 2], y = linY[Math.floor(i / 2)];
+    texto(v, x, y, `700 64px ${SANS}`, INK, "right");
+    texto(s, x + 18, y, `600 44px ${SANS}`, "rgba(14,14,14,.8)");
+  });
+  c.fillStyle = "rgba(14,14,14,.3)"; c.fillRect(W / 2 - 1.5, y0 + 624, 3, Math.ceil(Math.min(attrs.length, 6) / 2) * 90 - 20);
+
+  // ---------- rodapé ----------
+  texto("anotoumeugol.com", W / 2, 1574, `600 30px ${SANS}`, "#BDBDBD", "center");
+  return await new Promise(res => cv.toBlob(res, "image/png"));
+}
+// popup automático: quando o presidente encerra a rodada, quem abrir a pelada vê a carta 1 vez (por pessoa, por aparelho).
+// Só rodadas encerradas a partir do lançamento, pra ninguém receber rodada antiga como novidade.
+const DESTAQUE_DESDE = Date.parse("2026-12-01T00:00:00-03:00");
+const chaveDestaque = r => `destaqueVisto.${app.user.id}.${r.id}`;
+function destaquePopupDevido(){
+  if (!app.pelada || !app.pelada.cartola_ativo || guiaPendente(app.user)) return false;
+  const d = destaqueRodada();
+  if (!d || !d.rodada.encerrada_em || Date.parse(d.rodada.encerrada_em) < DESTAQUE_DESDE) return false;
+  return !ler(chaveDestaque(d.rodada));
+}
+async function abrirCartaDestaque(){
+  const d = destaqueRodada(); if (!d) return;
+  if (app.user) gravar(chaveDestaque(d.rodada), "1");
+  state.modal = "destaque"; state.carta = { d, blob: null, url: null };
+  renderModal();
+  const blob = await cartaDestaque(d);
+  if (state.modal !== "destaque") return;
+  if (state.carta.url) URL.revokeObjectURL(state.carta.url);
+  state.carta = { d, blob, url: URL.createObjectURL(blob) };
+  renderModal();
+}
+const arquivoCarta = () => new File([state.carta.blob], `anotou-destaque-${(state.carta.d.apelido || "rodada").toLowerCase().replace(/[^a-z0-9]+/gi, "-")}.png`, { type: "image/png" });
+const podeCompartilharArquivo = () => { try { return !!(navigator.canShare && state.carta && state.carta.blob && navigator.canShare({ files: [arquivoCarta()] })); } catch { return false; } };
+function corpoDestaque(){
+  const k = state.carta || {}, d = k.d;
+  const celular = podeCompartilharArquivo();
+  return `<button class="x" data-act="fecharModal" aria-label="Fechar">×</button>
+    <div class="eyebrow">Destaque da rodada ${d ? d.rodada.numero : ""}</div>
+    <div class="h2">${esc(d ? d.apelido : "")} foi o destaque da rodada</div>
+    <p class="note">${d ? pts(d.pontos) : ""} pontos no Cartola da pelada. Compartilha e marca ele!</p>
+    ${k.url ? `<img class="carta-img" src="${k.url}" alt="Carta do destaque da rodada: ${esc(d.apelido)}, ${pts(d.pontos)} pontos">` : `<div class="carta-img" role="img" aria-label="Gerando a carta"></div>`}
+    ${celular
+      ? `<button class="btn block" data-act="compartilharDestaque" style="margin-top:16px" ${k.blob ? "" : "disabled"}>Compartilhar no Instagram</button>
+         <p class="carta-dica">Na tela que abrir, toque em <b>Instagram</b> e escolha <b>Stories</b>.</p>
+         <button class="btn ghost block" data-act="baixarDestaque" style="margin-top:8px" ${k.blob ? "" : "disabled"}>Baixar imagem</button>`
+      : `<button class="btn block" data-act="baixarDestaque" style="margin-top:16px" ${k.blob ? "" : "disabled"}>Baixar imagem</button>
+         <p class="carta-dica">No celular, este botão vira <b>Compartilhar no Instagram</b> e abre direto as opções de Stories. No computador, baixe e poste pelo celular.</p>`}`;
+}
+async function compartilharDestaque(){
+  if (!state.carta || !state.carta.blob) return;
+  const d = state.carta.d;
+  try { await navigator.share({ files: [arquivoCarta()], title: `Destaque da rodada ${d.rodada.numero}`, text: `${d.apelido} foi o destaque da rodada ${d.rodada.numero} com ${pts(d.pontos)} pontos no Cartola da pelada · anotoumeugol.com` }); }
+  catch (e) { if (e && e.name !== "AbortError") baixarDestaque(); }
+}
+function baixarDestaque(){
+  if (!state.carta || !state.carta.blob) return;
+  const a = document.createElement("a"); a.href = state.carta.url; a.download = arquivoCarta().name; document.body.appendChild(a); a.click(); a.remove();
+}
+
 function renderCartolaGeral(){
   const r = rodadaAberta();
   const tabela = liga();
@@ -1417,6 +1616,7 @@ function renderCartolaGeral(){
       stats: [[encerradas().length, "Rodadas jogadas"], [atletas, "No mercado"], [app.membros.filter(m => !m.posicao).length, "Sem posição"]]
     })}
     ${subnavCartola("cartola")}
+    ${cardDestaque()}
     ${souPresidente() ? cardCartolaAdmin() + cardCartolaScouts() : ""}
     <section class="card fade" style="animation-delay:.08s">
       <div class="eyebrow">Liga ${esc(app.pelada.nome)}</div><div class="h2">Times</div>
@@ -1606,6 +1806,7 @@ function renderCartola(){
       stats: [[ptsUlt === null ? "–" : pts(ptsUlt), "Última rodada"], [pts(total), "Pontos no total"], [pos ? `${pos}º` : "–", "Na liga"]]
     })}
     ${subnavCartola("cartola")}
+    ${cardDestaque()}
     ${!t.escudo || state.editarTime ? cardMontarTime(t) : ""}
     <section class="card fade span2" style="animation-delay:.05s">
       <div class="card-head" style="margin-bottom:10px">
@@ -2250,7 +2451,8 @@ function popupAutomatico(){
       }
     }
   }
-  // lista e votação têm prioridade; o comercial entra quando não tem nada da pelada pendente
+  // lista e votação têm prioridade; depois o destaque da rodada; o comercial entra quando não tem nada da pelada pendente
+  if (destaquePopupDevido()) return abrirCartaDestaque();
   if (popupComercialDevido()) { gravar("popupVisto", String(Date.now())); state.modal = "comercial"; renderModal(); }
 }
 
@@ -2294,6 +2496,7 @@ function renderModal(){
   const t = state.modal, j = app.jogo;
   if (t === "guia") { el.innerHTML = `<div class="sheet" data-act="nada" role="dialog" aria-modal="true" aria-label="Como funciona o Anotou">${corpoGuia()}</div>`; return; }
   if (t === "comercial") { el.innerHTML = `<div class="sheet" data-act="nada" role="dialog" aria-modal="true" aria-label="${esc((app.popup || {}).titulo || "Parceiro do Anotou")}">${corpoComercial()}</div>`; return; }
+  if (t === "destaque") { el.innerHTML = `<div class="sheet" data-act="nada" role="dialog" aria-modal="true" aria-label="Carta do destaque da rodada">${corpoDestaque()}</div>`; return; }
   if (t === "timeAmigo") { el.innerHTML = `<div class="sheet" data-act="nada" role="dialog" aria-modal="true">${corpoTimeAmigo()}</div>`; return; }
   if (t === "resumoPos") {
     el.innerHTML = `<div class="sheet" data-act="nada" role="dialog" aria-modal="true">${corpoResumoPos()}</div>`;
@@ -2347,7 +2550,8 @@ const QTD_TIMES = 4;
 const COLETES = [["Preto", "#0E0E0E"], ["Branco", "#FFFFFF"], ["Verde", "#B5F23D"], ["Azul", "#1D4ED8"], ["Vermelho", "#DC2626"], ["Amarelo", "#FACC15"], ["Roxo", "#7C3AED"], ["Laranja", "#F59E0B"]];
 const nomeTime = n => COLETES[(n - 1) % COLETES.length][0];
 const colete = n => `<span class="colete" style="background:${COLETES[(n - 1) % COLETES.length][1]}"></span>`;
-const subnavPelada = ativo => `<nav class="subnav span2 fade">${[["pelada", "Pelada"], ["times", "Times da noite"]]
+// no modo dev a pelada aberta não tem a barra de baixo do jogador: o Cartola entra aqui
+const subnavPelada = ativo => `<nav class="subnav span2 fade">${[["pelada", "Pelada"], ["times", "Times da noite"], ...(app.modoDev && app.pelada && app.pelada.cartola_ativo ? [["cartola", "Cartola"]] : [])]
   .map(([k, v]) => `<a href="#${k}" class="${k === ativo ? "on" : ""}">${v}</a>`).join("")}</nav>`;
 
 function seletorPosicao(card){
@@ -3684,6 +3888,9 @@ const ACOES = {
     renderModal();
   }),
   fecharModal: () => { state.modal = null; renderModal(); route(true); },
+  verDestaque: () => abrirCartaDestaque(),
+  compartilharDestaque: () => compartilharDestaque(),
+  baixarDestaque: () => baixarDestaque(),
   popupLink: () => { const url = urlSegura((app.popup || {}).url); if (url) window.open(url, "_blank", "noopener"); state.modal = null; renderModal(); route(true); },
   verPopup: () => { if (!popupPronto()) return aviso("Salve o popup ligado, com título ou imagem"); state.modal = "comercial"; renderModal(); },
   abrirGuia: () => abrirGuia(),
